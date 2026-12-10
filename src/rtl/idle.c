@@ -54,6 +54,20 @@
 #include "hbdate.h"
 #include "error.ch"
 
+/* With SET IDLEREPEAT ON garbage collection is activated after each pass
+   over the list of background tasks. When there are many live GC items
+   (arrays, hashes, objects) a single collection can take hundreds of
+   milliseconds, so a process waiting for a key would spend most of its
+   CPU time in GC. Repeated tasks do not activate GC again sooner than
+   HB_IDLE_GC_INTERVAL milliseconds and HB_IDLE_GC_FACTOR times the
+   duration of the previous collection after it finished. */
+#ifndef HB_IDLE_GC_INTERVAL
+#  define HB_IDLE_GC_INTERVAL    1000
+#endif
+#ifndef HB_IDLE_GC_FACTOR
+#  define HB_IDLE_GC_FACTOR      20
+#endif
+
 typedef struct
 {
    HB_BOOL    fCollectGarbage;      /* flag to force GC activation in idle state */
@@ -61,6 +75,7 @@ typedef struct
    int        iIdleTask;            /* current task to be executed */
    int        iIdleMaxTask;         /* number of tasks in the list */
    PHB_ITEM * pIdleTasks;           /* list of background tasks */
+   HB_MAXUINT nGCNext;              /* repeated tasks may activate GC after this time */
 } HB_IDLEDATA, * PHB_IDLEDATA;
 
 static void hb_idleDataRelease( void * Cargo )
@@ -101,8 +116,14 @@ void hb_idleState( void )
       {
          if( pIdleData->fCollectGarbage )
          {
+            HB_MAXUINT nStart = hb_timerGet(), nTime;
+
             hb_gcCollectAll( HB_FALSE );
             pIdleData->fCollectGarbage = HB_FALSE;
+
+            nTime = hb_timerGet();
+            pIdleData->nGCNext = nTime + HB_MAX( ( HB_MAXUINT ) HB_IDLE_GC_INTERVAL,
+                                                 ( nTime - nStart ) * HB_IDLE_GC_FACTOR );
          }
 
          if( pIdleData->pIdleTasks && pIdleData->iIdleTask < pIdleData->iIdleMaxTask )
@@ -112,7 +133,8 @@ void hb_idleState( void )
             if( pIdleData->iIdleTask == pIdleData->iIdleMaxTask && hb_setGetIdleRepeat() )
             {
                pIdleData->iIdleTask = 0;    /* restart processing of idle tasks */
-               pIdleData->fCollectGarbage = HB_TRUE;
+               if( hb_timerGet() >= pIdleData->nGCNext )
+                  pIdleData->fCollectGarbage = HB_TRUE;
             }
          }
       }

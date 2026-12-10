@@ -7,6 +7,12 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-10 08:33 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
+  * src/rtl/idle.c
+    % throttle garbage collection between repeated idle task passes
+      with SET IDLEREPEAT ON, using a minimum interval and the
+      duration of the previous collection
+
 2026-12-10 08:14 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
   * src/compiler/hbusage.c
     ! derive the compiler copyright year from the build date

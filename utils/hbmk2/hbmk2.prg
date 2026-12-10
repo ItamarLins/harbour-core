@@ -4707,7 +4707,7 @@ STATIC FUNCTION __hbmk( aArgs, nArgTarget, nLevel, /* @ */ lPause, /* @ */ lExit
                cBin_Res := FNameEscape( hbmk[ _HBMK_cCCPATH ] + hb_ps() + cBin_Res, hbmk[ _HBMK_nCmd_Esc ] )
             ENDIF
          ELSEIF hbmk[ _HBMK_cCOMP ] == "zig"
-            cBin_Res := "zig" + hbmk[ _HBMK_cCCEXT ] + " rc"
+            cBin_Res := "resinator" + hbmk[ _HBMK_cCCEXT ]
             cResExt := ".res"
             /* codepage default is confusing here too, a .rc file could be multi-language */
             cOpt_Res := "/C 1252 {FR} /FO {OS} {IR}"

@@ -11,10 +11,6 @@
   * src/compiler/hbusage.c
     ! derive the compiler copyright year from the build date
 
-2026-12-10 08:06 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
-  * src/compiler/hbusage.c
-    ! updated the compiler copyright banner to 2026
-
 2026-12-09 11:48 UTC+0100 Przemyslaw Czerpak (druzus/at/sen.waw.pl)
   * contrib/hbssl/bio.c
     ! fixed compilation with OpenSSL < 1.1

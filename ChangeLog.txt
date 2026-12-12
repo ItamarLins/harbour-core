@@ -7,6 +7,13 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-12 18:54 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
+  * contrib/gtqtc/gtqtc.hbp
+  * contrib/gtqtc/hbmk2_qtgt.hb
+    ! Finalize qt4 dependency detection before plugin initialization and
+      look for moc only when Qt is detected, allowing the contrib build
+      to skip gtqtc as a missing dependency when Qt is unavailable.
+
 2026-12-12 17:52 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
   * utils/hbmk2/hbmk2.prg
     ! Skip build-time plugin initialization during --hbinfo queries so

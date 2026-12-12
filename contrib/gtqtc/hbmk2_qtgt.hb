@@ -45,7 +45,7 @@ FUNCTION hbmk_plugin_qt( hbmk )
    LOCAL nQtVer
 
    IF "dept" $ hbmk
-      nQtVer := iif( "HBMK_HAS_QT4" $ hbmk[ "dept" ], 4, ;
+      nQtVer := iif( "HBMK_HAS_QT" $ hbmk[ "dept" ] .OR. "HBMK_HAS_QT4" $ hbmk[ "dept" ], 4, ;
                 iif( "HBMK_HAS_QT5" $ hbmk[ "dept" ], 5, ;
                 iif( "HBMK_HAS_QT6" $ hbmk[ "dept" ], 6, 0 ) ) )
       IF nQtVer > 0
@@ -83,9 +83,12 @@ FUNCTION hbmk_plugin_qt( hbmk )
          hbmk_AddInput_CPP( hbmk, cDst )
       NEXT
 
-      /* Detect tool locations */
+      /* Let hbmk2 report the missing Qt dependency before looking for moc. */
 
-      IF ! hbmk[ "lCLEAN" ]
+      IF ! hbmk[ "lCLEAN" ] .AND. ;
+         ( "HBMK_HAS_QT" $ hbmk[ "dept" ] .OR. ;
+           "HBMK_HAS_QT5" $ hbmk[ "dept" ] .OR. ;
+           "HBMK_HAS_QT6" $ hbmk[ "dept" ] )
          IF ! Empty( hbmk[ "vars" ][ "aMOC_Src" ] )
             hbmk[ "vars" ][ "cMOC_BIN" ] := qt_tool_detect( hbmk, "moc", "MOC_BIN", .T. )
             IF Empty( hbmk[ "vars" ][ "cMOC_BIN" ] )

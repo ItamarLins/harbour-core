@@ -5864,9 +5864,9 @@ STATIC FUNCTION __hbmk( aArgs, nArgTarget, nLevel, /* @ */ lPause, /* @ */ lExit
 #endif
    ENDIF
 
-   /* Call plugins */
+   /* Metadata queries do not need build-time plugin prerequisites. */
 
-   IF ! PlugIn_Execute_All( hbmk, "pre_all" )
+   IF ! hbmk[ _HBMK_lDumpInfo ] .AND. ! PlugIn_Execute_All( hbmk, "pre_all" )
       IF hbmk[ _HBMK_lBEEP ]
          DoBeep( .F. )
       ENDIF

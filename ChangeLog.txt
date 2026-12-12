@@ -14,11 +14,6 @@
       look for moc only when Qt is detected, allowing the contrib build
       to skip gtqtc as a missing dependency when Qt is unavailable.
 
-2026-12-12 17:52 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
-  * utils/hbmk2/hbmk2.prg
-    ! Skip build-time plugin initialization during --hbinfo queries so
-      missing build tools do not prevent dependency discovery.
-
 2026-12-12 17:49 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
   * contrib/hbssl/hbssl.hbp
   * contrib/hbssl/hbssl.hbc

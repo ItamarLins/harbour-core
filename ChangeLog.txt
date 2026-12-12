@@ -7,6 +7,11 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-12 17:40 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
+  * contrib/hbcurl/hbcurl.hbp
+    ! Generate liblibcurl.a for Zig on Windows so the dynamic build can
+      link with -llibcurl when the source DLL has a versioned name.
+
 2026-12-12 17:35 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
   * contrib/hbssl/hbssl.hbm
     ! Treat the detected OpenSSL include directory as a system path

@@ -7,6 +7,12 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-12 17:46 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
+  * contrib/make.hb
+    ! Normalize project paths before building the dependency graph so
+      equivalent paths schedule one static and one optional dynamic
+      build per project.
+
 2026-12-12 17:40 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
   * contrib/hbcurl/hbcurl.hbp
     ! Generate liblibcurl.a for Zig on Windows so the dynamic build can

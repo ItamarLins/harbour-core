@@ -387,7 +387,7 @@ STATIC PROCEDURE build_projects( nAction, hProjectList, hProjectReqList, cOption
    aPairList := {}
 
    FOR EACH cProject IN hProjectReqList
-      call_hbmk2_hbinfo( s_cBase + s_cHome + cProject, hProjectList[ cProject ] )
+      call_hbmk2_hbinfo( hb_PathJoin( s_cBase + s_cHome, cProject ), hProjectList[ cProject ] )
       DeptLinesToDeptPairList( aPairList, cProject, hProjectList[ cProject ][ "aDept" ] )
    NEXT
 
@@ -397,7 +397,7 @@ STATIC PROCEDURE build_projects( nAction, hProjectList, hProjectReqList, cOption
       file */
    FOR EACH cProject IN aSortedList
       IF AddProject( hProjectList, @cProject )
-         call_hbmk2_hbinfo( s_cBase + s_cHome + cProject, hProjectList[ cProject ] )
+         call_hbmk2_hbinfo( hb_PathJoin( s_cBase + s_cHome, cProject ), hProjectList[ cProject ] )
          hProjectList[ cProject ][ "lFromContainer" ] := NIL
       ENDIF
    NEXT
@@ -409,7 +409,7 @@ STATIC PROCEDURE build_projects( nAction, hProjectList, hProjectReqList, cOption
          IF ! cProject $ hProjectReqList .AND. ;
             cProject $ hProjectList .AND. ;
             ! "lChecked" $ hProjectList[ cProject ]
-            call_hbmk2_hbinfo( s_cBase + s_cHome + cProject, hProjectList[ cProject ] )
+            call_hbmk2_hbinfo( hb_PathJoin( s_cBase + s_cHome, cProject ), hProjectList[ cProject ] )
          ENDIF
       NEXT
    ENDIF
@@ -444,7 +444,7 @@ STATIC PROCEDURE build_projects( nAction, hProjectList, hProjectReqList, cOption
    FOR EACH cProject IN aSortedList DESCEND
       IF cProject $ hProjectList
 
-         cProjectPath := s_cBase + s_cHome + cProject
+         cProjectPath := hb_PathJoin( s_cBase + s_cHome, cProject )
          lPrimary := cProject $ hProjectReqList
          lContainer := "lFromContainer" $ hProjectList[ cProject ]
 
@@ -524,7 +524,7 @@ STATIC PROCEDURE call_hbmk2_hbinfo( cProjectPath, hProject )
             ENDIF
 #endif
             AAdd( hProject[ "aDept" ], { "nDepth" => Len( tmp ) - Len( LTrim( tmp ) ), ;
-               "cFileName_HBP" => StrTran( hb_PathNormalize( hb_PathJoin( s_cRebase, hb_FNameExtSet( hb_DirSepToOS( LTrim( tmp ) ), ".hbp" ) ) ), "\", "/" ) } )
+               "cFileName_HBP" => ProjectKey( hb_PathJoin( s_cReBase, hb_FNameExtSet( hb_DirSepToOS( LTrim( tmp ) ), ".hbp" ) ) ) } )
          ENDIF
       NEXT
    ELSE
@@ -671,7 +671,8 @@ STATIC PROCEDURE DeptLinesToDeptPairList( aPairList, cParent, aFlatTree )
 /* Add parent-child dependency to the list */
 STATIC PROCEDURE AddDeptPair( aPairList, cParent, cChild )
 
-   IF AScan( aPairList, {| tmp | tmp[ 1 ] == cParent .AND. tmp[ 2 ] == cChild } ) == 0
+   IF !( cParent == cChild ) .AND. ;
+      AScan( aPairList, {| tmp | tmp[ 1 ] == cParent .AND. tmp[ 2 ] == cChild } ) == 0
       AAdd( aPairList, { cParent, cChild } )
    ENDIF
 
@@ -719,6 +720,14 @@ STATIC FUNCTION TopoSort( aEdgeList )
 
    RETURN aList
 
+/* Resolve project paths against the contrib directory before using them as keys. */
+STATIC FUNCTION ProjectKey( cFileName )
+
+   LOCAL cBase := hb_PathNormalize( hb_PathJoin( hb_DirSepAdd( hb_cwd() ), hb_DirSepToOS( s_cBase + s_cHome ) ) )
+   LOCAL cPath := hb_PathNormalize( hb_PathJoin( hb_DirSepAdd( cBase ), hb_DirSepToOS( cFileName ) ) )
+
+   RETURN StrTran( hb_PathRelativize( cBase, cPath ), "\", "/" )
+
 STATIC FUNCTION AddProject( hProjectList, cFileName )
 
    LOCAL cDir
@@ -741,10 +750,9 @@ STATIC FUNCTION AddProject( hProjectList, cFileName )
          cExt := ".hbp"
       ENDIF
 
-      cFileName := hb_FNameMerge( cDir, cName, cExt )
+      cFileName := ProjectKey( hb_FNameMerge( cDir, cName, cExt ) )
 
-      IF hb_FileExists( s_cBase + s_cHome + cFileName )
-         cFileName := StrTran( cFileName, "\", "/" )
+      IF hb_FileExists( hb_PathJoin( s_cBase + s_cHome, cFileName ) )
          IF ! cFileName $ hProjectList
             hProjectList[ cFileName ] := { => }
             RETURN .T.

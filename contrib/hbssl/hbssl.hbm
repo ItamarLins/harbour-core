@@ -22,6 +22,9 @@
 -depincpath=openssl:/usr/pkg/include
 -depfinish=openssl
 
+# Keep diagnostics from external OpenSSL and Windows headers out of Zig builds.
+{allwin&zig&HBMK_HAS_OPENSSL}-cflag=-isystem"${HBMK_DIR_OPENSSL}"
+
 {darwin}-cflag=-DOPENSSL_NO_SHA256
 {darwin}-cflag=-DOPENSSL_NO_SHA512
 {darwin}-cflag=-DOPENSSL_NO_CAMELLIA

@@ -7,6 +7,11 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-12 17:35 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
+  * contrib/hbssl/hbssl.hbm
+    ! Treat the detected OpenSSL include directory as a system path
+      with Zig on Windows to suppress warnings from external headers.
+
 2026-12-12 17:23 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
   * config/win/zig.mk
     ! Use standalone resinator by default when building Harbour for

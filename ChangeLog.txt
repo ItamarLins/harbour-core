@@ -7,6 +7,13 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-12 17:49 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
+  * contrib/hbssl/hbssl.hbp
+  * contrib/hbssl/hbssl.hbc
+    ! Stage separate SSL and Crypto import libraries for Zig's Windows
+      DLL build. Keep their names distinct from the static OpenSSL
+      archives selected by HB_STATIC_OPENSSL.
+
 2026-12-12 17:46 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
   * contrib/make.hb
     ! Normalize project paths before building the dependency graph so

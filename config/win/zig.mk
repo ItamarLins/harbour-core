@@ -1,4 +1,5 @@
-RC := zig rc
+# Zig no longer bundles the Windows resource compiler.
+RC := resinator$(HB_HOST_BIN_EXT)
 ifeq ($(HB_SHELL),sh)
    RCFLAGS := -I. -I$(HB_HOST_INC) -C 1252
    RC_OUT := -FO$(subst x,x, )

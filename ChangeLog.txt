@@ -59,6 +59,10 @@
     ! Use curl and ssh2 as the static library names on Windows with
       Zig when HB_STATIC_CURL is enabled, matching MinGW.
 
+2026-12-14 16:43 UTC+0100 Przemyslaw Czerpak (druzus/at/sen.waw.pl)
+  * package/harbour.spec
+    * respect HB_WITH_OPENSSL envvar in RPM build process
+
 2026-12-11 03:04 UTC+0100 Przemyslaw Czerpak (druzus/at/sen.waw.pl)
   * contrib/gtqtc/gtqtc.h
   * contrib/gtqtc/gtqtc1.cpp

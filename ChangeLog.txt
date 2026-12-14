@@ -7,6 +7,12 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-13 02:54 UTC-0800 Pritpal Bedi (bedipritpal hotmail.com)
+  * contrib/hbcurl/core.c
+  * contrib/hbcurl/hbcurl.ch
+    + Add HB_CURLOPT_XOAUTH2_BEARER for OAuth 2.0 bearer tokens with
+      libcurl 7.33.0 and newer.
+
 2026-12-12 18:54 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
   * contrib/gtqtc/gtqtc.hbp
   * contrib/gtqtc/hbmk2_qtgt.hb

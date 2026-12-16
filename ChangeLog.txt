@@ -7,6 +7,12 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-16 16:36 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
+  * contrib/hbpgsql/hbpgsql.hbc
+  * contrib/sddpg/sddpg.hbc
+    ! Add non-Unix PostgreSQL client library paths from HB_WITH_PGSQL,
+      allowing Zig on Windows to locate the PostgreSQL DLL and libraries.
+
 2026-12-13 02:54 UTC-0800 Pritpal Bedi (bedipritpal hotmail.com)
   * contrib/hbcurl/core.c
   * contrib/hbcurl/hbcurl.ch

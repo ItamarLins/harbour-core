@@ -7,6 +7,54 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-18 22:55 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
+  * Merge origin/master into fork-master
+    * Integrate upstream commits 9ddac5e, e60960f and 886f68f.
+    * Preserve HB_WITH_OPENSSL in RPM builds.
+    * Speed up Linux process startup with close_range() where available.
+    * Fix and enable optimized substring searches with hb_strAtTBM().
+
+2026-12-17 22:08 UTC+0100 Aleksander Czajczynski (hb fki.pl)
+  * src/common/hbstrbm.c
+    ! hb_strAtTBM() fixes based on #422 issue report by Alex Groce @agroce
+      - many thanks.
+      This function was not enabled earlier for any .prg function, so the
+      programs built with Harbour were not affected. Bug striked on patterns
+      hb_strAtTBM( "dccacdcc", 8, "abcbadccdccacdcc", 16 ) would return 0,
+      other mismatches against hb_strAt() were possible in "random" tests.
+    ! redefined ASIZE to ( UCHAR_MAX + 1 ) - fixes stack overflow on
+      0xFF char.
+    ! added guard against empty needle (not reported in the issue)
+
+  * src/common/hbstr.c
+    * hb_strAt() now redirects to hb_strAtTBM() on needle/haystack sizes
+      where it's worth. It affects functions like At(), hb_At(), hb_UAt(),
+      hb_BAt() and operator usage "cNeedle $ cMemo" for needle/haystack
+      exceeding 32/1024, 16/4096 lengths and should give a 1.2-3x speedup.
+
+  * utils/hbtest/hbtest.prg
+    ! missing hb_eol() in recently added diag message
+
+2026-12-16 06:30 UTC-0500 Gerald Drouillard (prgwiz users.noreply.github.com)
+  * src/rtl/hbproces.c
+    % Linux: close the handles inherited by the child process with
+      a single close_range() system call (kernel >= 5.9) instead of
+      calling close() for every possible handle up to the open files
+      limit (sysconf( _SC_OPEN_MAX )). With the limit set to 524288
+      the time of starting a process with hb_processRun() /
+      hb_processOpen() drops from ~175 ms to ~0.6 ms and with 65536
+      from ~23 ms to ~0.6 ms.
+      When close_range() is not available or fails the previous loop
+      is used. It can be disabled at build time with HB_NO_CLOSE_RANGE
+      macro. It is not used in Android (bionic) and OpenWatcom builds.
+    * moved the code closing non std* handles from hb_fsProcessOpen()
+      and hb_fsProcessExec() to a new static function
+      hb_fsCloseNonStdHandles()
+
+2026-12-14 16:43 UTC+0100 Przemyslaw Czerpak (druzus/at/sen.waw.pl)
+  * package/harbour.spec
+    * respect HB_WITH_OPENSSL envvar in RPM build process
+
 2026-12-16 16:36 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
   * contrib/hbpgsql/hbpgsql.hbc
   * contrib/sddpg/sddpg.hbc
@@ -59,46 +107,6 @@
     ! Use curl and ssh2 as the static library names on Windows with
       Zig when HB_STATIC_CURL is enabled, matching MinGW.
 
-2026-12-17 22:08 UTC+0100 Aleksander Czajczynski (hb fki.pl)
-  * src/common/hbstrbm.c
-    ! hb_strAtTBM() fixes based on #422 issue report by Alex Groce @agroce
-      - many thanks.
-      This function was not enabled earlier for any .prg function, so the
-      programs built with Harbour were not affected. Bug striked on patterns
-      hb_strAtTBM( "dccacdcc", 8, "abcbadccdccacdcc", 16 ) would return 0,
-      other mismatches against hb_strAt() were possible in "random" tests.
-    ! redefined ASIZE to ( UCHAR_MAX + 1 ) - fixes stack overflow on
-      0xFF char.
-    ! added guard against empty needle (not reported in the issue)
-
-  * src/common/hbstr.c
-    * hb_strAt() now redirects to hb_strAtTBM() on needle/haystack sizes
-      where it's worth. It affects functions like At(), hb_At(), hb_UAt(),
-      hb_BAt() and operator usage "cNeedle $ cMemo" for needle/haystack
-      exceeding 32/1024, 16/4096 lengths and should give a 1.2-3x speedup.
-
-  * utils/hbtest/hbtest.prg
-    ! missing hb_eol() in recently added diag message
-
-2026-12-16 06:30 UTC-0500 Gerald Drouillard (prgwiz users.noreply.github.com)
-  * src/rtl/hbproces.c
-    % Linux: close the handles inherited by the child process with
-      a single close_range() system call (kernel >= 5.9) instead of
-      calling close() for every possible handle up to the open files
-      limit (sysconf( _SC_OPEN_MAX )). With the limit set to 524288
-      the time of starting a process with hb_processRun() /
-      hb_processOpen() drops from ~175 ms to ~0.6 ms and with 65536
-      from ~23 ms to ~0.6 ms.
-      When close_range() is not available or fails the previous loop
-      is used. It can be disabled at build time with HB_NO_CLOSE_RANGE
-      macro. It is not used in Android (bionic) and OpenWatcom builds.
-    * moved the code closing non std* handles from hb_fsProcessOpen()
-      and hb_fsProcessExec() to a new static function
-      hb_fsCloseNonStdHandles()
-
-2026-12-14 16:43 UTC+0100 Przemyslaw Czerpak (druzus/at/sen.waw.pl)
-  * package/harbour.spec
-    * respect HB_WITH_OPENSSL envvar in RPM build process
 
 2026-12-11 03:04 UTC+0100 Przemyslaw Czerpak (druzus/at/sen.waw.pl)
   * contrib/gtqtc/gtqtc.h

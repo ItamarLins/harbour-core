@@ -7,6 +7,13 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-18 22:55 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
+  * Merge origin/master into fork-master
+    * Integrate upstream commits 9ddac5e, e60960f and 886f68f.
+    * Preserve HB_WITH_OPENSSL in RPM builds.
+    * Speed up Linux process startup with close_range() where available.
+    * Fix and enable optimized substring searches with hb_strAtTBM().
+
 2026-12-17 22:08 UTC+0100 Aleksander Czajczynski (hb fki.pl)
   * src/common/hbstrbm.c
     ! hb_strAtTBM() fixes based on #422 issue report by Alex Groce @agroce

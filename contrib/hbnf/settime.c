@@ -71,14 +71,68 @@
 
 #include "hbapi.h"
 #include "hbdate.h"
+#include "hb_setclock.h"
+
+#if defined( HB_OS_WIN )
+#  include <windows.h>
+#endif
 
 #if defined( HB_OS_DOS )
 #  include <dos.h>
 #endif
 
+#if defined( HB_OS_WIN ) || defined( HB_NF_POSIX_CLOCK )
+static HB_BOOL hb_nf_parse_clock( const char * sz, HB_SIZE n, int * h, int * m, int * s, int * ms )
+{
+   HB_SIZE i;
+   if( ( n != 5 && n != 8 && n != 11 && n != 12 ) ||
+       sz[ 2 ] != ':' || ( n >= 8 && sz[ 5 ] != ':' ) ||
+       ( n > 8 && sz[ 8 ] != '.' ) )
+      return HB_FALSE;
+   for( i = 0; i < n; ++i )
+      if( i != 2 && i != 5 && i != 8 && ( sz[ i ] < '0' || sz[ i ] > '9' ) )
+         return HB_FALSE;
+   *h = ( sz[ 0 ] - '0' ) * 10 + sz[ 1 ] - '0';
+   *m = ( sz[ 3 ] - '0' ) * 10 + sz[ 4 ] - '0';
+   *s = n >= 8 ? ( sz[ 6 ] - '0' ) * 10 + sz[ 7 ] - '0' : 0;
+   *ms = n > 8 ? ( sz[ 9 ] - '0' ) * 100 + ( sz[ 10 ] - '0' ) * 10 : 0;
+   if( n == 12 )
+      *ms += sz[ 11 ] - '0';
+   return *h < 24 && *m < 60 && *s < 60;
+}
+#endif
+
 HB_FUNC( FT_SETTIME )
 {
-#if defined( HB_OS_DOS )
+#if defined( HB_OS_WIN ) || defined( HB_NF_POSIX_CLOCK )
+   int h, m, s, ms;
+   HB_BOOL valid = HB_TRUE;
+
+   if( HB_ISCHAR( 1 ) )
+      valid = hb_nf_parse_clock( hb_parc( 1 ), hb_parclen( 1 ), &h, &m, &s, &ms );
+   else
+   {
+      int year, month, day;
+      hb_timeStampGetLocal( &year, &month, &day, &h, &m, &s, &ms );
+   }
+   if( ! valid )
+      hb_retl( HB_FALSE );
+#if defined( HB_OS_WIN )
+   else
+   {
+      SYSTEMTIME st;
+      GetLocalTime( &st );
+      st.wHour = ( WORD ) h;
+      st.wMinute = ( WORD ) m;
+      st.wSecond = ( WORD ) s;
+      st.wMilliseconds = ( WORD ) ms;
+      hb_retl( SetLocalTime( &st ) != 0 );
+   }
+#else
+   else
+      hb_retl( hb_nf_set_local_clock( -1, 0, 0, h, m, s, ms ) );
+#endif
+#elif defined( HB_OS_DOS )
    int        iHour, iMinute, iSeconds;
    union REGS regs;
 

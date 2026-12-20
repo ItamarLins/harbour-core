@@ -71,6 +71,11 @@
 
 #include "hbapi.h"
 #include "hbdate.h"
+#include "hb_setclock.h"
+
+#if defined( HB_OS_WIN )
+#  include <windows.h>
+#endif
 
 #if defined( HB_OS_DOS )
 #  include <dos.h>
@@ -78,7 +83,31 @@
 
 HB_FUNC( FT_SETDATE )
 {
-#if defined( HB_OS_DOS )
+#if defined( HB_OS_WIN ) || defined( HB_NF_POSIX_CLOCK )
+   int iYear, iMonth, iDay;
+
+   if( HB_ISDATE( 1 ) )
+      hb_dateDecode( hb_pardl( 1 ), &iYear, &iMonth, &iDay );
+   else
+      hb_dateToday( &iYear, &iMonth, &iDay );
+
+   if( iYear < 1 || iYear > 9999 || iMonth < 1 || iDay < 1 )
+      hb_retl( HB_FALSE );
+#if defined( HB_OS_WIN )
+   else
+   {
+      SYSTEMTIME st;
+      GetLocalTime( &st );
+      st.wYear = ( WORD ) iYear;
+      st.wMonth = ( WORD ) iMonth;
+      st.wDay = ( WORD ) iDay;
+      hb_retl( SetLocalTime( &st ) != 0 );
+   }
+#else
+   else
+      hb_retl( hb_nf_set_local_clock( iYear, iMonth, iDay, -1, -1, -1, 0 ) );
+#endif
+#elif defined( HB_OS_DOS )
    int        iYear, iMonth, iDay;
    union REGS regs;
 

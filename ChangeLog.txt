@@ -7,6 +7,26 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-20 12:40 UTC Itamar Lins (itamarlins/at/gmail.com)
+  + contrib/hbcurl/core.c
+  + contrib/hbcurl/hbcurl.hbx
+    + Add curl_easy_upkeep() for libcurl 7.62.0 and newer, based on
+      Viktor Szakats' Harbour fork.
+      Original contribution by Viktor Szakats (2018-09-07):
+      https://github.com/vszakats/hb/commit/6f25887d22c4529f3301ed3d84baa324035dd35d
+      Adapted to the final libcurl API name curl_easy_upkeep().
+  * contrib/hbnf/setdate.c
+  * contrib/hbnf/settime.c
+  + contrib/hbnf/hb_setclock.h
+    + Support setting local date and time on Windows and POSIX systems.
+      Use clock_settime() with local time conversion on POSIX.
+      Based on Viktor Szakats' contribution:
+      https://github.com/vszakats/hb/commit/d0b93c20bee2928e4d1deeee9aa971d8edb1a065
+      Correct the date calculation and preserve local time across DST.
+  + contrib/hbnf/tests/clock/
+  + contrib/hbcurl/tests/upkeep.prg
+    + Add clock wrapper and curl upkeep tests.
+
 2026-12-18 22:55 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
   * Merge origin/master into fork-master
     * Integrate upstream commits 9ddac5e, e60960f and 886f68f.

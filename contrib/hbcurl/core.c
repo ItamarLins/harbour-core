@@ -856,6 +856,22 @@ HB_FUNC( CURL_EASY_RESET )
       hb_errRT_BASE( EG_ARG, 2010, NULL, HB_ERR_FUNCNAME, HB_ERR_ARGS_BASEPARAMS );
 }
 
+/* curl_easy_upkeep( hCurl ) -> CURLcode (libcurl 7.62.0 or newer). */
+HB_FUNC( CURL_EASY_UPKEEP )
+{
+   if( PHB_CURL_is( 1 ) )
+   {
+#if LIBCURL_VERSION_NUM >= 0x073E00
+      PHB_CURL hb_curl = PHB_CURL_par( 1 );
+      hb_curl_retcode( hb_curl ? curl_easy_upkeep( hb_curl->curl ) : ( CURLcode ) HB_CURLE_ERROR );
+#else
+      hb_curl_retcode( ( CURLcode ) HB_CURLE_ERROR );
+#endif
+   }
+   else
+      hb_errRT_BASE( EG_ARG, 2010, NULL, HB_ERR_FUNCNAME, HB_ERR_ARGS_BASEPARAMS );
+}
+
 HB_FUNC( CURL_EASY_PAUSE )
 {
    if( PHB_CURL_is( 1 ) )

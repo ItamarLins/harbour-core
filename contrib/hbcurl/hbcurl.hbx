@@ -31,6 +31,7 @@ DYNAMIC curl_easy_init
 DYNAMIC curl_easy_pause
 DYNAMIC curl_easy_perform
 DYNAMIC curl_easy_recv
+DYNAMIC curl_easy_upkeep
 DYNAMIC curl_easy_reset
 DYNAMIC curl_easy_send
 DYNAMIC curl_easy_setopt

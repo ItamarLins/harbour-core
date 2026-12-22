@@ -7,6 +7,20 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-23 00:42 UTC+0100 Aleksander Czajczynski (hb fki.pl)
+  * src/vm/macro.c
+    ! fix invalid free in hb_macroTextSymbol() caused by such code:
+      PRIVATE a := " foo"
+      c := Chr( 38 ) + "a.bar"   /* "&a.bar", built at runtime */
+      &c()                       /* free(): invalid pointer    */
+
+    ! fix push -> pop c&p mistake in diagnostic pragmas, reported by
+      Itamar M. Lins Jr.
+
+  * src/vm/hvm.c
+    ! correct RTE code in hb_xvmGreaterEqualThenIntIs() to 1076, ">="
+      reported by both Itamar M. Lins Jr. and Srdjan Dragojlovic
+
 2026-12-22 06:51 UTC+0100 Przemyslaw Czerpak (druzus/at/sen.waw.pl)
   * include/hbapifs.h
   * src/rtl/hbproces.c

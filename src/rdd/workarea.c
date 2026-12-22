@@ -2351,6 +2351,7 @@ void hb_rddSetFileRedirector( HB_RDDACCEPT funcAccept, HB_BOOL fEnable )
       {
          if( ! fEnable )
             s_rddRedirAccept[ uiCount ] = hb_rddDummyFileAccept;
+         hb_threadLeaveCriticalSection( &s_rddMtx );
          return;
       }
       else if( s_rddRedirAccept[ uiCount ] == hb_rddDummyFileAccept )

@@ -7,6 +7,42 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-22 06:51 UTC+0100 Przemyslaw Czerpak (druzus/at/sen.waw.pl)
+  * include/hbapifs.h
+  * src/rtl/hbproces.c
+    * declare hb_fsCloseNonStdHandles( void ) as public function
+
+  * src/rtl/filesys.c
+    % use hb_fsCloseNonStdHandles() in *nix builds
+
+  * src/rdd/dbf1.c
+    * added HB_FT_CURRENCY to hb_dbfPutValue() - thanks to Pritpal Bedi
+
+  * src/rdd/dbf1.c
+  * src/rdd/dbffpt/dbffpt1.c
+    ! fixed possible memory leaks on corrupted files - thanks to
+      Itamar M. Lins Jr.
+
+  * src/rdd/workarea.c
+    ! added missing hb_threadLeaveCriticalSection() in
+      hb_rddSetFileRedirector() - thanks to Itamar M. Lins Jr.
+    ; s_rddMtx mutex is not for s_uiRddMax and s_RddList. Both variables
+      are accessed without any mutex synchronization in other place.
+      __rddPreallocate() works like __clsPreallocate() for classes and
+      should be called once at application startup and allocate space
+      for all possible RDDs used by application, i.e.
+         PROCEDURE INIT CLIP()
+            __rddPreallocate( 256 )
+         RETURN
+      or user should sync it himself probably suspending all other threads.
+      See: 2008-09-13 18:49 UTC+0200 Przemyslaw Czerpak
+
+  * src/rtl/strtran.c
+    % minor optimization
+
+  * utils/hbmk2/hbmk2.prg
+    * use tool chain prefix for strip command in arm and arm64 cross builds
+
 2026-12-17 22:08 UTC+0100 Aleksander Czajczynski (hb fki.pl)
   * src/common/hbstrbm.c
     ! hb_strAtTBM() fixes based on #422 issue report by Alex Groce @agroce

@@ -7,6 +7,13 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-23 18:26 UTC Local fork maintenance
+  ; The fork-master merge 0496126 integrates official Harbour master
+    through 8d66134 (2026-12-23).
+  ; Rebuilt the Linux compiler and libraries. Verified currency field
+    assignment with DBFCDX and LetoDBf after the 2026-12-22 fix
+    f363d96 in hb_dbfPutValue().
+
 2026-12-23 00:42 UTC+0100 Aleksander Czajczynski (hb fki.pl)
   * src/vm/macro.c
     ! fix invalid free in hb_macroTextSymbol() caused by such code:

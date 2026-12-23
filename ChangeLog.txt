@@ -7,6 +7,28 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-23 01:07 UTC+0000 Itamar Lins (itamarlins/at/gmail.com)
+  * ChangeLog.txt
+    ; Merge harbour/core master (8d66134aa) into ItamarLins/harbour-core
+      master (ee0fa169c). Preserve the fork changes and both sets of
+      ChangeLog entries.
+  * include/hbapifs.h
+  * src/common/hbstr.c
+  * src/common/hbstrbm.c
+  * src/rdd/dbf1.c
+  * src/rdd/dbffpt/dbffpt1.c
+  * src/rdd/workarea.c
+  * src/rtl/filesys.c
+  * src/rtl/hbproces.c
+  * src/rtl/strtran.c
+  * src/vm/hvm.c
+  * src/vm/macro.c
+  * utils/hbmk2/hbmk2.prg
+  * utils/hbtest/hbtest.prg
+  * package/harbour.spec
+    ; Imported upstream fixes for runtime, RDDs, process handles,
+      build tools and packaging. See the upstream entries below.
+
 2026-12-23 00:42 UTC+0100 Aleksander Czajczynski (hb fki.pl)
   * src/vm/macro.c
     ! fix invalid free in hb_macroTextSymbol() caused by such code:

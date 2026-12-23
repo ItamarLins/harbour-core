@@ -194,7 +194,9 @@ extern HB_EXPORT PHB_ITEM   hb_fsDirectory   ( const char * pszDirSpec, const ch
 extern HB_EXPORT HB_BOOL    hb_fsLink        ( const char * pszExisting, const char * pszNewFile ); /* create hard link */
 extern HB_EXPORT HB_BOOL    hb_fsLinkSym     ( const char * pszTarget, const char * pszNewFile ); /* create symbolic (soft) link */
 extern HB_EXPORT char *     hb_fsLinkRead    ( const char * pszFileName ); /* returns the link pointed to */
-
+#if defined( HB_OS_UNIX ) && ! defined( HB_OS_VXWORKS ) && ! defined( HB_OS_SYMBIAN )
+extern HB_EXPORT void       hb_fsCloseNonStdHandles( void ); /* close all non std* handles */
+#endif
 #if defined( HB_OS_UNIX ) || defined( __DJGPP__ )
 /* for POSIX systems only, hides low-level select()/poll() access,
    intentionally covered by HB_OS_UNIX / __DJGPP__ macros to generate

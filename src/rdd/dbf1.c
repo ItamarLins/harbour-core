@@ -2747,6 +2747,7 @@ static HB_ERRCODE hb_dbfPutValue( DBFAREAP pArea, HB_USHORT uiIndex, PHB_ITEM pI
             }
          }
          else if( pField->uiType == HB_FT_INTEGER ||
+                  pField->uiType == HB_FT_CURRENCY ||
                   ( pArea->fTransRec && ( pField->uiType == HB_FT_AUTOINC ||
                                           pField->uiType == HB_FT_ROWVER ) ) )
          {
@@ -4439,6 +4440,8 @@ static HB_ERRCODE hb_dbfOpen( DBFAREAP pArea, LPDBOPENINFO pOpenInfo )
       errCode = SELF_SETFIELDEXTENT( &pArea->area, uiFields );
       if( errCode != HB_SUCCESS )
       {
+         if( pBuffer )
+            hb_xfree( pBuffer );
          SELF_CLOSE( &pArea->area );
          pArea->lpdbOpenInfo = NULL;
          return errCode;

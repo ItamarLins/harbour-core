@@ -95,7 +95,7 @@ HB_FUNC( STRTRAN )
                      {
                         nReplaced++;
                         if( --nCount == 0 )
-                           nT = nText;
+                           break;
                      }
                      nS = 0;
                   }

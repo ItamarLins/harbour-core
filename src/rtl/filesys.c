@@ -1098,7 +1098,7 @@ HB_FHANDLE hb_fsPOpen( const char * pszFileName, const char * pszMode )
             else
             {
                HB_FHANDLE hNullHandle;
-               int iMaxFD, iResult;
+               int iResult;
 
                HB_FAILURE_RETRY( hNullHandle, open( "/dev/null", O_RDWR ) );
                if( fRead )
@@ -1115,11 +1115,7 @@ HB_FHANDLE hb_fsPOpen( const char * pszFileName, const char * pszMode )
                   HB_FAILURE_RETRY( iResult, dup2( hNullHandle, 1 ) );
                   HB_FAILURE_RETRY( iResult, dup2( hNullHandle, 2 ) );
                }
-               iMaxFD = sysconf( _SC_OPEN_MAX );
-               if( iMaxFD < 3 )
-                  iMaxFD = 1024;
-               for( hNullHandle = 3; hNullHandle < iMaxFD; ++hNullHandle )
-                  hb_fsClose( hNullHandle );
+               hb_fsCloseNonStdHandles();
 
                pid = fork();
                if( pid == 0 )

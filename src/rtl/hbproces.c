@@ -350,24 +350,22 @@ static void hb_freeArgs( char ** argv )
 
 #if defined( HB_OS_UNIX ) && ! defined( HB_OS_VXWORKS ) && ! defined( HB_OS_SYMBIAN )
 /* close all non std* handles in child process before exec*() */
-static void hb_fsCloseNonStdHandles( void )
+void hb_fsCloseNonStdHandles( void )
 {
-   int iMaxFD, i;
-
 #  if defined( HB_HAS_CLOSE_RANGE )
    /* Linux >= 5.9: single system call instead of close() for each
     * possible handle. When it fails, i.e. with ENOSYS in older kernels,
     * the loop below is used.
     */
-   if( syscall( SYS_close_range, 3U, ~0U, 0U ) == 0 )
-      return;
+   if( syscall( SYS_close_range, 3U, ~0U, 0U ) != 0 )
 #  endif
-
-   iMaxFD = sysconf( _SC_OPEN_MAX );
-   if( iMaxFD < 3 )
-      iMaxFD = 1024;
-   for( i = 3; i < iMaxFD; ++i )
-      hb_fsClose( i );
+   {
+      int iMaxFD = sysconf( _SC_OPEN_MAX ), i;
+      if( iMaxFD < 3 )
+         iMaxFD = 1024;
+      for( i = 3; i < iMaxFD; ++i )
+         hb_fsClose( i );
+   }
 }
 #endif
 

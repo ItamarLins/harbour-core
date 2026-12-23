@@ -4290,6 +4290,8 @@ STATIC FUNCTION __hbmk( aArgs, nArgTarget, nLevel, /* @ */ lPause, /* @ */ lExit
                   cBin_Post := "strip" + hbmk[ _HBMK_cCCSUFFIX ]
                CASE hbmk[ _HBMK_cPLAT ] == "symbian"
                   cBin_Post := hbmk[ _HBMK_cCCPREFIX ] + "strip"
+               CASE hbmk[ _HBMK_cPLAT ] == "linux" .AND. ( hb_LeftEq( hbmk[ _HBMK_cCCPREFIX ], "arm-linux-" ) .OR. hb_LeftEq( hbmk[ _HBMK_cCCPREFIX ], "aarch64-linux-" ) )
+                  cBin_Post := hbmk[ _HBMK_cCCPREFIX ] + "strip"
                OTHERWISE
                   cBin_Post := "strip"
                ENDCASE

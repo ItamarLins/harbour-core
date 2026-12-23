@@ -2880,6 +2880,7 @@ static HB_ERRCODE hb_fptWriteMemo( FPTAREAP pArea, HB_ULONG ulBlock, HB_ULONG ul
    errCode = hb_fptReadGCdata( pArea, &fptGCtable );
    if( errCode != HB_SUCCESS )
    {
+      hb_fptDestroyGCdata( &fptGCtable );
       return errCode;
    }
 

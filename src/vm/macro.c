@@ -724,11 +724,16 @@ char * hb_macroTextSymbol( const char * szString, HB_SIZE nLength, HB_BOOL * pfN
 
       szResult = hb_macroTextSubst( szString, &nLength );
 
-      while( nLength && ( szResult[ 0 ] == ' ' || szResult[ 0 ] == '\t' ) )
+      while( nLen < nLength && ( szResult[ nLen ] == ' ' || szResult[ nLen ] == '\t' ) )
+         ++nLen;
+      if( nLen )
       {
-         ++szResult;
-         ++szString;
-         --nLength;
+         nLength -= nLen;
+         if( szResult == szString )
+            szResult = ( char * ) HB_UNCONST( szString += nLen );
+         else
+            memmove( szResult, szResult + nLen, nLength + 1 );
+         nLen = 0;
       }
 
       while( nLength && ( szResult[ nLength - 1 ] == ' ' ||
@@ -754,7 +759,7 @@ char * hb_macroTextSymbol( const char * szString, HB_SIZE nLength, HB_BOOL * pfN
                                              szString, nLength );
                szResult[ nLength ] = '\0';
 #if ( defined( HB_OS_SUNOS ) || defined( HB_OS_WIN ) ) && defined( HB_GCC_HAS_DIAG ) && ( HB_GCC_VER >= 1500 )
-#  pragma GCC diagnostic push
+#  pragma GCC diagnostic pop
 #endif
             }
             szResult[ nLen ] = c - ( 'a' - 'A' );

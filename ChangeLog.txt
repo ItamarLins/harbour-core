@@ -7,6 +7,97 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-23 00:42 UTC+0100 Aleksander Czajczynski (hb fki.pl)
+  * src/vm/macro.c
+    ! fix invalid free in hb_macroTextSymbol() caused by such code:
+      PRIVATE a := " foo"
+      c := Chr( 38 ) + "a.bar"   /* "&a.bar", built at runtime */
+      &c()                       /* free(): invalid pointer    */
+
+    ! fix push -> pop c&p mistake in diagnostic pragmas, reported by
+      Itamar M. Lins Jr.
+
+  * src/vm/hvm.c
+    ! correct RTE code in hb_xvmGreaterEqualThenIntIs() to 1076, ">="
+      reported by both Itamar M. Lins Jr. and Srdjan Dragojlovic
+
+2026-12-22 06:51 UTC+0100 Przemyslaw Czerpak (druzus/at/sen.waw.pl)
+  * include/hbapifs.h
+  * src/rtl/hbproces.c
+    * declare hb_fsCloseNonStdHandles( void ) as public function
+
+  * src/rtl/filesys.c
+    % use hb_fsCloseNonStdHandles() in *nix builds
+
+  * src/rdd/dbf1.c
+    * added HB_FT_CURRENCY to hb_dbfPutValue() - thanks to Pritpal Bedi
+
+  * src/rdd/dbf1.c
+  * src/rdd/dbffpt/dbffpt1.c
+    ! fixed possible memory leaks on corrupted files - thanks to
+      Itamar M. Lins Jr.
+
+  * src/rdd/workarea.c
+    ! added missing hb_threadLeaveCriticalSection() in
+      hb_rddSetFileRedirector() - thanks to Itamar M. Lins Jr.
+    ; s_rddMtx mutex is not for s_uiRddMax and s_RddList. Both variables
+      are accessed without any mutex synchronization in other place.
+      __rddPreallocate() works like __clsPreallocate() for classes and
+      should be called once at application startup and allocate space
+      for all possible RDDs used by application, i.e.
+         PROCEDURE INIT CLIP()
+            __rddPreallocate( 256 )
+         RETURN
+      or user should sync it himself probably suspending all other threads.
+      See: 2008-09-13 18:49 UTC+0200 Przemyslaw Czerpak
+
+  * src/rtl/strtran.c
+    % minor optimization
+
+  * utils/hbmk2/hbmk2.prg
+    * use tool chain prefix for strip command in arm and arm64 cross builds
+
+2026-12-17 22:08 UTC+0100 Aleksander Czajczynski (hb fki.pl)
+  * src/common/hbstrbm.c
+    ! hb_strAtTBM() fixes based on #422 issue report by Alex Groce @agroce
+      - many thanks.
+      This function was not enabled earlier for any .prg function, so the
+      programs built with Harbour were not affected. Bug striked on patterns
+      hb_strAtTBM( "dccacdcc", 8, "abcbadccdccacdcc", 16 ) would return 0,
+      other mismatches against hb_strAt() were possible in "random" tests.
+    ! redefined ASIZE to ( UCHAR_MAX + 1 ) - fixes stack overflow on
+      0xFF char.
+    ! added guard against empty needle (not reported in the issue)
+
+  * src/common/hbstr.c
+    * hb_strAt() now redirects to hb_strAtTBM() on needle/haystack sizes
+      where it's worth. It affects functions like At(), hb_At(), hb_UAt(),
+      hb_BAt() and operator usage "cNeedle $ cMemo" for needle/haystack
+      exceeding 32/1024, 16/4096 lengths and should give a 1.2-3x speedup.
+
+  * utils/hbtest/hbtest.prg
+    ! missing hb_eol() in recently added diag message
+
+2026-12-16 06:30 UTC-0500 Gerald Drouillard (prgwiz users.noreply.github.com)
+  * src/rtl/hbproces.c
+    % Linux: close the handles inherited by the child process with
+      a single close_range() system call (kernel >= 5.9) instead of
+      calling close() for every possible handle up to the open files
+      limit (sysconf( _SC_OPEN_MAX )). With the limit set to 524288
+      the time of starting a process with hb_processRun() /
+      hb_processOpen() drops from ~175 ms to ~0.6 ms and with 65536
+      from ~23 ms to ~0.6 ms.
+      When close_range() is not available or fails the previous loop
+      is used. It can be disabled at build time with HB_NO_CLOSE_RANGE
+      macro. It is not used in Android (bionic) and OpenWatcom builds.
+    * moved the code closing non std* handles from hb_fsProcessOpen()
+      and hb_fsProcessExec() to a new static function
+      hb_fsCloseNonStdHandles()
+
+2026-12-14 16:43 UTC+0100 Przemyslaw Czerpak (druzus/at/sen.waw.pl)
+  * package/harbour.spec
+    * respect HB_WITH_OPENSSL envvar in RPM build process
+
 2026-12-12 18:54 UTC-0300 Itamar Lins (itamarlins/at/gmail.com)
   * contrib/gtqtc/gtqtc.hbp
   * contrib/gtqtc/hbmk2_qtgt.hb

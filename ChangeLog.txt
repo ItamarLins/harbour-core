@@ -7,6 +7,11 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-29 23:55 UTC-0300 Itamar Lins
+  * src/rtl/itemseri.c
+    ! Check STRPAD32 allocation size before adding converted text and padding.
+    ! Reject compressed frames with trailing bytes after the serialized item.
+
 2026-12-29 23:14 UTC-0300 Itamar Lins
   * src/rtl/itemseri.c
   * include/hbapiitm.h

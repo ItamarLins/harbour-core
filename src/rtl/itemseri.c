@@ -217,6 +217,7 @@ typedef struct
    HB_BOOL        fOwnValues;  /* value members are owned item copies */
    HB_BOOL        fCompressed; /* we are inside ZCOMPRESS data */
    HB_BOOL        fUntrusted;  /* reject class and symbol restoration */
+   HB_BOOL        fInvalid;    /* decoding failed after structural validation */
    HB_BOOL        fTooDeep;    /* serialization nesting limit reached */
    HB_SIZE        nTyped;      /* number of xHarbour back references */
    HB_SIZE        nPadding;    /* total size of STRPAD* expansion */
@@ -1657,6 +1658,13 @@ static HB_SIZE hb_deserializeItemAlias( PHB_ITEM pItem,
          nOffset += 4;
          nLen = hb_cdpnDupLen( ( const char * ) &pBuffer[ nOffset ], nSize,
                                 cdpIn, cdpOut );
+         if( nPad >= HB_SIZE_MAX || nLen > HB_SIZE_MAX - nPad - 1 )
+         {
+            pRefList->fInvalid = HB_TRUE;
+            hb_itemClear( pItem );
+            nOffset += nSize;
+            break;
+         }
          szVal = ( char * ) hb_xgrab( nLen + nPad + 1 );
          hb_cdpnDup2( ( const char * ) &pBuffer[ nOffset ], nSize,
                       szVal, &nLen, cdpIn, cdpOut );
@@ -1781,13 +1789,18 @@ static HB_SIZE hb_deserializeItemAlias( PHB_ITEM pItem,
                hb_itemSerialRefListInit( &refListZ );
                refListZ.fCompressed = HB_TRUE;
                refListZ.fUntrusted = pRefList->fUntrusted;
-               if( hb_deserializeTest( &pData, &nLen, 0, &refListZ ) )
+               if( hb_deserializeTest( &pData, &nLen, 0, &refListZ ) && nLen == 0 )
                {
                   refListZ.fOwnValues = HB_TRUE;
                   hb_deserializeItem( pItem, cdpIn, cdpOut, ( const HB_UCHAR * ) szVal, 0, &refListZ );
+                  if( refListZ.fInvalid )
+                     pRefList->fInvalid = HB_TRUE;
                }
                else
+               {
+                  pRefList->fInvalid = HB_TRUE;
                   hb_itemClear( pItem );
+               }
                hb_itemSerialRefListFree( &refListZ );
                break;
             }
@@ -2062,8 +2075,16 @@ static PHB_ITEM hb_itemDeserializeCPPolicy( const char ** pBufferPtr, HB_SIZE * 
          pItem = hb_itemNew( NULL );
          refList.fOwnValues = HB_TRUE;
          hb_deserializeItem( pItem, cdpIn, cdpOut, pBuffer, 0, &refList );
-         *pBufferPtr = ( const char * ) pNext;
-         *pnSize = nRemaining;
+         if( refList.fInvalid )
+         {
+            hb_itemRelease( pItem );
+            pItem = NULL;
+         }
+         else
+         {
+            *pBufferPtr = ( const char * ) pNext;
+            *pnSize = nRemaining;
+         }
       }
    }
    hb_itemSerialRefListFree( &refList );

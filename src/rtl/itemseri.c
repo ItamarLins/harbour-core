@@ -185,6 +185,22 @@ complex ones:
 
 #define HB_SERIAL_REFLSTINIT  16
 
+/* hardening limits, all of them can be overridden at build time */
+#ifndef HB_SERIAL_MAXDEPTH
+   #define HB_SERIAL_MAXDEPTH      1000        /* nested arrays/hashes */
+#endif
+/* a single level may use up to 3 markers: HASHFLAGS, HASHDEFVAL, HASH */
+#define HB_SERIAL_MAXRAWDEPTH      ( HB_SERIAL_MAXDEPTH * 3 + 8 )
+#ifndef HB_SERIAL_MAXTYPEDREFS
+   #define HB_SERIAL_MAXTYPEDREFS  16384       /* xHarbour back references */
+#endif
+#ifndef HB_SERIAL_MAXPADDING
+   #define HB_SERIAL_MAXPADDING    0x10000000  /* total STRPAD* spaces */
+#endif
+#ifndef HB_SERIAL_MAXUNZIP
+   #define HB_SERIAL_MAXUNZIP      0x10000000  /* uncompressed data size */
+#endif
+
 typedef struct
 {
    void *   value;
@@ -198,12 +214,24 @@ typedef struct
    HB_SIZE        nSize;
    HB_SIZE        nCount;
    PHB_REF_ITEM   pRefs;
+   HB_BOOL        fOwnValues;  /* value members are owned item copies */
+   HB_BOOL        fCompressed; /* we are inside ZCOMPRESS data */
+   HB_BOOL        fUntrusted;  /* reject class and symbol restoration */
+   HB_BOOL        fTooDeep;    /* serialization nesting limit reached */
+   HB_SIZE        nTyped;      /* number of xHarbour back references */
+   HB_SIZE        nPadding;    /* total size of STRPAD* expansion */
+   HB_SIZE        nDepth;      /* current recursion level */
+   void **        pPath;       /* containers being serialized */
 } HB_REF_LIST, * PHB_REF_LIST;
 
 static HB_SIZE hb_deserializeItem( PHB_ITEM pItem,
                                    PHB_CODEPAGE cdpIn, PHB_CODEPAGE cdpOut,
                                    const HB_UCHAR * pBuffer, HB_SIZE nOffset,
                                    PHB_REF_LIST pRefList );
+static HB_SIZE hb_deserializeItemAlias( PHB_ITEM pItem,
+                                        PHB_CODEPAGE cdpIn, PHB_CODEPAGE cdpOut,
+                                        const HB_UCHAR * pBuffer, HB_SIZE nOffset,
+                                        PHB_REF_LIST pRefList, HB_SIZE nHashAlias );
 
 #if 0
 static void hb_itemSerialRefListShow( PHB_REF_LIST pRefList )
@@ -233,7 +261,19 @@ static void hb_itemSerialRefListInit( PHB_REF_LIST pRefList )
 static void hb_itemSerialRefListFree( PHB_REF_LIST pRefList )
 {
    if( pRefList->nSize )
+   {
+      if( pRefList->fOwnValues )
+      {
+         HB_SIZE nPos;
+
+         for( nPos = 0; nPos < pRefList->nCount; ++nPos )
+         {
+            if( pRefList->pRefs[ nPos ].value )
+               hb_itemRelease( ( PHB_ITEM ) pRefList->pRefs[ nPos ].value );
+         }
+      }
       hb_xfree( pRefList->pRefs );
+   }
 }
 
 static PHB_REF_ITEM hb_itemSerialValueFind( PHB_REF_LIST pRefList, void * value,
@@ -408,20 +448,27 @@ static HB_BOOL hb_itemSerialOffsetRef( PHB_REF_LIST pRefList, HB_SIZE nOffset )
 }
 
 /* used by hb_deserializeTest() for HB_SERIAL_XHB_R */
-static void hb_itemSerialTypedRef( PHB_REF_LIST pRefList, int iType,
-                                   HB_SIZE nIndex )
+static HB_BOOL hb_itemSerialTypedRef( PHB_REF_LIST pRefList, int iType,
+                                      HB_SIZE nIndex )
 {
    HB_SIZE nPos;
 
    if( hb_itemSerialOffsetFind( pRefList, nIndex, iType, &nPos ) == NULL )
    {
-      PHB_REF_ITEM pRef = hb_itemSerialRefNew( pRefList, nPos );
+      PHB_REF_ITEM pRef;
+
+      if( pRefList->nTyped >= HB_SERIAL_MAXTYPEDREFS )
+         return HB_FALSE;
+      pRefList->nTyped++;
+      pRef = hb_itemSerialRefNew( pRefList, nPos );
 
       pRef->value = NULL;
       pRef->nOffset = nIndex;
       pRef->iRefs = 0;
       pRef->iType = iType;
    }
+
+   return HB_TRUE;
 }
 
 /* used by hb_deserializeItem()
@@ -433,7 +480,10 @@ static void hb_itemSerialOffsetSet( PHB_REF_LIST pRefList, PHB_ITEM pItem,
    HB_SIZE nPos;
 
    if( ( pRef = hb_itemSerialOffsetFind( pRefList, nOffset, 0, &nPos ) ) != NULL )
-      pRef->value = ( void * ) pItem;
+   {
+      if( pRef->value == NULL )
+         pRef->value = ( void * ) hb_itemNew( pItem );
+   }
 }
 
 /* used by hb_deserializeItem() for HB_SERIAL_REF */
@@ -443,8 +493,11 @@ static void hb_itemSerialOffsetGet( PHB_REF_LIST pRefList, PHB_ITEM pItem,
    PHB_REF_ITEM pRef;
    HB_SIZE nPos;
 
-   if( ( pRef = hb_itemSerialOffsetFind( pRefList, nOffset, 0, &nPos ) ) != NULL )
+   if( ( pRef = hb_itemSerialOffsetFind( pRefList, nOffset, 0, &nPos ) ) != NULL &&
+       pRef->value != NULL )
       hb_itemCopy( pItem, ( PHB_ITEM ) pRef->value );
+   else
+      hb_itemClear( pItem );
 }
 
 /* used by hb_deserializeItem() for
@@ -460,7 +513,7 @@ static void hb_itemSerialTypedSet( PHB_REF_LIST pRefList, PHB_ITEM pItem, int iT
       if( pRef->iType == iType && pRef->value == NULL )
       {
          if( ( HB_SIZE ) ++pRef->iRefs == pRef->nOffset )
-            pRef->value = ( void * ) pItem;
+            pRef->value = ( void * ) hb_itemNew( pItem );
       }
    }
 }
@@ -475,8 +528,39 @@ static void hb_itemSerialTypedGet( PHB_REF_LIST pRefList, PHB_ITEM pItem,
    if( ( pRef = hb_itemSerialOffsetFind( pRefList, nIndex, iType, &nPos ) ) != NULL )
    {
       if( pRef->value )
+      {
          hb_itemCopy( pItem, ( PHB_ITEM ) pRef->value );
+         return;
+      }
    }
+   hb_itemClear( pItem );
+}
+
+/* check if container can be entered; used identically by hb_itemSerialSize()
+   and hb_serializeItem() so calculated and written sizes always match */
+static HB_BOOL hb_itemSerialEnter( PHB_REF_LIST pRefList, void * value, int iFlags )
+{
+   if( iFlags & HB_SERIALIZE_IGNOREREF )
+   {
+      HB_SIZE nPos;
+
+      /* cyclic reference: it would recurse forever */
+      for( nPos = 0; nPos < pRefList->nDepth; ++nPos )
+      {
+         if( pRefList->pPath[ nPos ] == value )
+            return HB_FALSE;
+      }
+   }
+
+   if( pRefList->nDepth >= HB_SERIAL_MAXDEPTH )
+   {
+      pRefList->fTooDeep = HB_TRUE;
+      return HB_FALSE;
+   }
+
+   pRefList->pPath[ pRefList->nDepth++ ] = value;
+
+   return HB_TRUE;
 }
 
 static HB_SIZE hb_itemSerialSize( PHB_ITEM pItem, int iFlags,
@@ -533,7 +617,8 @@ static HB_SIZE hb_itemSerialSize( PHB_ITEM pItem, int iFlags,
          break;
 
       case HB_IT_SYMBOL:
-         nSize = 2 + strlen( hb_itemGetSymbol( pItem )->szName );
+         nLen = strlen( hb_itemGetSymbol( pItem )->szName );
+         nSize = 2 + HB_MIN( nLen, 0xFF );
          break;
 
       case HB_IT_STRING:
@@ -573,6 +658,10 @@ static HB_SIZE hb_itemSerialSize( PHB_ITEM pItem, int iFlags,
          {
             nSize = 5;
          }
+         else if( ! hb_itemSerialEnter( pRefList, hb_arrayId( pItem ), iFlags ) )
+         {
+            nSize = 1;
+         }
          else
          {
             nLen = hb_arrayLen( pItem );
@@ -585,6 +674,7 @@ static HB_SIZE hb_itemSerialSize( PHB_ITEM pItem, int iFlags,
             for( u = 1; u <= nLen; u++ )
                nSize += hb_itemSerialSize( hb_arrayGetItemPtr( pItem, u ), iFlags,
                                            cdpIn, cdpOut, pRefList, nOffset + nSize );
+            pRefList->nDepth--;
          }
          break;
 
@@ -593,6 +683,10 @@ static HB_SIZE hb_itemSerialSize( PHB_ITEM pItem, int iFlags,
              hb_itemSerialValueRef( pRefList, hb_hashId( pItem ), nOffset ) )
          {
             nSize = 5;
+         }
+         else if( ! hb_itemSerialEnter( pRefList, hb_hashId( pItem ), iFlags ) )
+         {
+            nSize = 1;
          }
          else
          {
@@ -623,6 +717,7 @@ static HB_SIZE hb_itemSerialSize( PHB_ITEM pItem, int iFlags,
                nSize += hb_itemSerialSize( hb_hashGetValueAt( pItem, u ), iFlags,
                                            cdpIn, cdpOut, pRefList, nOffset + nSize );
             }
+            pRefList->nDepth--;
          }
          break;
 
@@ -634,7 +729,7 @@ static HB_SIZE hb_itemSerialSize( PHB_ITEM pItem, int iFlags,
    return nSize;
 }
 
-static HB_SIZE hb_serializeItem( PHB_ITEM pItem, HB_BOOL iFlags,
+static HB_SIZE hb_serializeItem( PHB_ITEM pItem, int iFlags,
                                  PHB_CODEPAGE cdpIn, PHB_CODEPAGE cdpOut,
                                  HB_UCHAR * pBuffer, HB_SIZE nOffset,
                                  PHB_REF_LIST pRefList )
@@ -866,6 +961,10 @@ static HB_SIZE hb_serializeItem( PHB_ITEM pItem, HB_BOOL iFlags,
             HB_PUT_LE_UINT32( &pBuffer[ nOffset ], nRef );
             nOffset += 4;
          }
+         else if( ! hb_itemSerialEnter( pRefList, hb_arrayId( pItem ), iFlags ) )
+         {
+            pBuffer[ nOffset++ ] = HB_SERIAL_NIL;
+         }
          else
          {
             HB_USHORT uiClass = hb_objGetClass( pItem );
@@ -908,6 +1007,7 @@ static HB_SIZE hb_serializeItem( PHB_ITEM pItem, HB_BOOL iFlags,
             for( n = 1; n <= nLen; n++ )
                nOffset = hb_serializeItem( hb_arrayGetItemPtr( pItem, n ), iFlags,
                                            cdpIn, cdpOut, pBuffer, nOffset, pRefList );
+            pRefList->nDepth--;
          }
          break;
 
@@ -919,6 +1019,10 @@ static HB_SIZE hb_serializeItem( PHB_ITEM pItem, HB_BOOL iFlags,
             pBuffer[ nOffset++ ] = HB_SERIAL_REF;
             HB_PUT_LE_UINT32( &pBuffer[ nOffset ], nRef );
             nOffset += 4;
+         }
+         else if( ! hb_itemSerialEnter( pRefList, hb_hashId( pItem ), iFlags ) )
+         {
+            pBuffer[ nOffset++ ] = HB_SERIAL_NIL;
          }
          else
          {
@@ -965,6 +1069,7 @@ static HB_SIZE hb_serializeItem( PHB_ITEM pItem, HB_BOOL iFlags,
                nOffset = hb_serializeItem( hb_hashGetValueAt( pItem, n ), iFlags,
                                            cdpIn, cdpOut, pBuffer, nOffset, pRefList );
             }
+            pRefList->nDepth--;
          }
          break;
 
@@ -982,8 +1087,9 @@ static HB_BOOL hb_deserializeTest( const HB_UCHAR ** pBufferPtr, HB_SIZE * pnSiz
 {
    const HB_UCHAR * pBuffer = *pBufferPtr;
    HB_SIZE nSize = *pnSize, nLen = 0;
+   HB_SIZE nPad;
 
-   if( nSize == 0 )
+   if( nSize == 0 || pRefList->nDepth >= HB_SERIAL_MAXRAWDEPTH )
       return HB_FALSE;
 
    switch( *pBuffer++ )
@@ -1026,23 +1132,50 @@ static HB_BOOL hb_deserializeTest( const HB_UCHAR ** pBufferPtr, HB_SIZE * pnSiz
          nSize = 11;
          break;
       case HB_SERIAL_SYMBOL:
+         if( pRefList->fUntrusted )
+            return HB_FALSE;
+         /* fallthrough */
       case HB_SERIAL_STRING8:
-         nSize = 2 + ( nSize >= 2 ? *pBuffer : nSize );
+         if( nSize < 2 || ( HB_SIZE ) *pBuffer > nSize - 2 )
+            return HB_FALSE;
+         nSize = 2 + ( HB_SIZE ) *pBuffer;
          break;
       case HB_SERIAL_STRING16:
-         nSize = 3 + ( nSize >= 3 ? HB_GET_LE_UINT16( pBuffer ) : nSize );
+         if( nSize < 3 || ( HB_SIZE ) HB_GET_LE_UINT16( pBuffer ) > nSize - 3 )
+            return HB_FALSE;
+         nSize = 3 + ( HB_SIZE ) HB_GET_LE_UINT16( pBuffer );
          break;
       case HB_SERIAL_STRING32:
-         nSize = 5 + ( nSize >= 5 ? HB_GET_LE_UINT32( pBuffer ) : nSize );
+         if( nSize < 5 || ( HB_SIZE ) HB_GET_LE_UINT32( pBuffer ) > nSize - 5 )
+            return HB_FALSE;
+         nSize = 5 + ( HB_SIZE ) HB_GET_LE_UINT32( pBuffer );
          break;
       case HB_SERIAL_STRPAD8:
-         nSize = 3 + ( nSize >= 3 ? *pBuffer : nSize );
+         if( nSize < 3 || ( HB_SIZE ) *pBuffer > nSize - 3 )
+            return HB_FALSE;
+         nPad = pBuffer[ 1 ];
+         if( nPad > HB_SERIAL_MAXPADDING - pRefList->nPadding )
+            return HB_FALSE;
+         pRefList->nPadding += nPad;
+         nSize = 3 + ( HB_SIZE ) *pBuffer;
          break;
       case HB_SERIAL_STRPAD16:
-         nSize = 5 + ( nSize >= 5 ? HB_GET_LE_UINT16( pBuffer ) : nSize );
+         if( nSize < 5 || ( HB_SIZE ) HB_GET_LE_UINT16( pBuffer ) > nSize - 5 )
+            return HB_FALSE;
+         nPad = HB_GET_LE_UINT16( &pBuffer[ 2 ] );
+         if( nPad > HB_SERIAL_MAXPADDING - pRefList->nPadding )
+            return HB_FALSE;
+         pRefList->nPadding += nPad;
+         nSize = 5 + ( HB_SIZE ) HB_GET_LE_UINT16( pBuffer );
          break;
       case HB_SERIAL_STRPAD32:
-         nSize = 9 + ( nSize >= 9 ? HB_GET_LE_UINT32( pBuffer ) : nSize );
+         if( nSize < 9 || ( HB_SIZE ) HB_GET_LE_UINT32( pBuffer ) > nSize - 9 )
+            return HB_FALSE;
+         nPad = HB_GET_LE_UINT32( &pBuffer[ 4 ] );
+         if( nPad > HB_SERIAL_MAXPADDING - pRefList->nPadding )
+            return HB_FALSE;
+         pRefList->nPadding += nPad;
+         nSize = 9 + ( HB_SIZE ) HB_GET_LE_UINT32( pBuffer );
          break;
       case HB_SERIAL_ARRAYREF8:
          if( hb_itemSerialOffsetRef( pRefList, nOffset ) )
@@ -1090,8 +1223,11 @@ static HB_BOOL hb_deserializeTest( const HB_UCHAR ** pBufferPtr, HB_SIZE * pnSiz
       case HB_SERIAL_HASH8:
          if( nSize >= 2 )
          {
+            nLen = ( HB_SIZE ) *pBuffer;
+            if( nLen > ( nSize - 2 ) / 2 )
+               return HB_FALSE;
+            nLen <<= 1;
             nSize = 2;
-            nLen = *pBuffer << 1;
          }
          else
             nSize++;
@@ -1103,8 +1239,11 @@ static HB_BOOL hb_deserializeTest( const HB_UCHAR ** pBufferPtr, HB_SIZE * pnSiz
       case HB_SERIAL_HASH16:
          if( nSize >= 3 )
          {
+            nLen = ( HB_SIZE ) HB_GET_LE_UINT16( pBuffer );
+            if( nLen > ( nSize - 3 ) / 2 )
+               return HB_FALSE;
+            nLen <<= 1;
             nSize = 3;
-            nLen = HB_GET_LE_UINT16( pBuffer ) << 1;
          }
          else
             nSize++;
@@ -1116,46 +1255,57 @@ static HB_BOOL hb_deserializeTest( const HB_UCHAR ** pBufferPtr, HB_SIZE * pnSiz
       case HB_SERIAL_HASH32:
          if( nSize >= 5 )
          {
+            nLen = ( HB_SIZE ) HB_GET_LE_UINT32( pBuffer );
+            if( nLen > ( nSize - 5 ) / 2 )
+               return HB_FALSE;
+            nLen <<= 1;
             nSize = 5;
-            nLen = HB_GET_LE_UINT32( pBuffer ) << 1;
          }
          else
             nSize++;
          break;
       case HB_SERIAL_REF:
-         if( ! hb_itemSerialOffsetRef( pRefList, HB_GET_LE_UINT32( pBuffer ) ) )
+         if( nSize < 5 || ! hb_itemSerialOffsetRef( pRefList, HB_GET_LE_UINT32( pBuffer ) ) )
             return HB_FALSE;
          nSize = 5;
          break;
       case HB_SERIAL_OBJ:
+         if( pRefList->fUntrusted )
+            return HB_FALSE;
          nLen = hb_strnlen( ( const char * ) pBuffer, nSize - 1 ) + 1;
          if( nLen >= nSize )
-            nSize++;
-         else
-         {
-            nLen += hb_strnlen( ( const char * ) pBuffer + nLen, nSize - nLen - 1 ) + 2;
-            if( nLen >= nSize )
-               nSize++;
-            else
-               nSize = nLen;
-         }
+            return HB_FALSE;
+         nLen += hb_strnlen( ( const char * ) pBuffer + nLen, nSize - nLen - 1 ) + 2;
+         if( nLen >= nSize )
+            return HB_FALSE;
+         nSize = nLen;
          nLen = 1;
          break;
       case HB_SERIAL_HASHFLAGS:
+         if( hb_itemSerialOffsetRef( pRefList, nOffset ) )
+            return HB_FALSE;
          nSize = 3;
          nLen = 1;
          break;
       case HB_SERIAL_HASHDEFVAL:
+         if( hb_itemSerialOffsetRef( pRefList, nOffset ) )
+            return HB_FALSE;
          nSize = 1;
          nLen = 2;
          break;
       case HB_SERIAL_ZCOMPRESS:
-         nSize = 9 + ( nSize >= 9 ? HB_GET_LE_UINT32( pBuffer ) : nSize );
+         /* written only as the outermost item, reject nested ones */
+         if( pRefList->nDepth != 0 || pRefList->fCompressed || nSize < 9 ||
+             ( HB_SIZE ) HB_GET_LE_UINT32( pBuffer ) > nSize - 9 )
+            return HB_FALSE;
+         nSize = 9 + ( HB_SIZE ) HB_GET_LE_UINT32( pBuffer );
          break;
 
       /* xHarbour types */
       case HB_SERIAL_XHB_C:
-         nSize = 9 + ( nSize >= 9 ? ( HB_SIZE ) HB_GET_BE_UINT64( pBuffer ) : nSize );
+         if( nSize < 9 || HB_GET_BE_UINT64( pBuffer ) > ( HB_U64 ) ( nSize - 9 ) )
+            return HB_FALSE;
+         nSize = 9 + ( HB_SIZE ) HB_GET_BE_UINT64( pBuffer );
          break;
       case HB_SERIAL_XHB_L:
          nSize = 2;
@@ -1175,49 +1325,35 @@ static HB_BOOL hb_deserializeTest( const HB_UCHAR ** pBufferPtr, HB_SIZE * pnSiz
          nSize = 1;
          break;
       case HB_SERIAL_XHB_A:
-         if( nSize >= 9 )
-         {
-            nSize = 9;
-            nLen = ( HB_SIZE ) HB_GET_BE_UINT64( pBuffer );
-         }
-         else
-            nSize++;
+         if( nSize < 9 || HB_GET_BE_UINT64( pBuffer ) > ( HB_U64 ) ( nSize - 9 ) )
+            return HB_FALSE;
+         nLen = ( HB_SIZE ) HB_GET_BE_UINT64( pBuffer );
+         nSize = 9;
          break;
       case HB_SERIAL_XHB_B:
          nSize = 1;
          nLen = 1;
          break;
       case HB_SERIAL_XHB_H:
-         if( nSize >= 9 )
-         {
-            nSize = 9;
-            nLen = ( HB_SIZE ) HB_GET_BE_UINT64( pBuffer ) << 1;
-         }
-         else
-            nSize++;
+         if( nSize < 9 || HB_GET_BE_UINT64( pBuffer ) > ( HB_U64 ) ( ( nSize - 9 ) / 2 ) )
+            return HB_FALSE;
+         nLen = ( HB_SIZE ) HB_GET_BE_UINT64( pBuffer ) << 1;
+         nSize = 9;
          break;
       case HB_SERIAL_XHB_O:
-         if( nSize >= 9 )
-         {
-            nSize = 9;
-            nLen = ( ( HB_SIZE ) HB_GET_BE_UINT64( pBuffer ) << 1 ) + 1;
-         }
-         else
-            nSize++;
+         if( pRefList->fUntrusted || nSize < 10 ||
+             HB_GET_BE_UINT64( pBuffer ) > ( HB_U64 ) ( ( nSize - 10 ) / 2 ) )
+            return HB_FALSE;
+         nLen = ( ( HB_SIZE ) HB_GET_BE_UINT64( pBuffer ) << 1 ) + 1;
+         nSize = 9;
          break;
       case HB_SERIAL_XHB_Q:
-         if( nSize >= 18 && pBuffer[ 8 ] == HB_SERIAL_XHB_C )
-         {
-            HB_SIZE nData = ( HB_SIZE ) HB_GET_BE_UINT64( pBuffer );
-            if( nData >= 9 && nData - 9 >=
-                ( HB_SIZE ) HB_GET_BE_UINT64( &pBuffer[ 9 ] ) )
-               nSize = 9 + nData;
-            else
-               nSize++;
-         }
-         else
-            nSize++;
-         nSize = 9 + ( nSize >= 9 ? ( HB_SIZE ) HB_GET_BE_UINT64( pBuffer ) : nSize );
+         if( pRefList->fUntrusted || nSize < 18 || pBuffer[ 8 ] != HB_SERIAL_XHB_C ||
+             HB_GET_BE_UINT64( pBuffer ) > ( HB_U64 ) ( nSize - 9 ) ||
+             HB_GET_BE_UINT64( pBuffer ) < 9 ||
+             HB_GET_BE_UINT64( &pBuffer[ 9 ] ) > HB_GET_BE_UINT64( pBuffer ) - 9 )
+            return HB_FALSE;
+         nSize = 9 + ( HB_SIZE ) HB_GET_BE_UINT64( pBuffer );
          break;
       case HB_SERIAL_XHB_R:
          if( nSize++ >= 10 )
@@ -1227,8 +1363,9 @@ static HB_BOOL hb_deserializeTest( const HB_UCHAR ** pBufferPtr, HB_SIZE * pnSiz
                case HB_SERIAL_XHB_A:
                case HB_SERIAL_XHB_H:
                case HB_SERIAL_XHB_O:
-                  hb_itemSerialTypedRef( pRefList, pBuffer[ 0 ],
-                              ( HB_SIZE ) HB_GET_BE_UINT64( &pBuffer[ 1 ] ) );
+                  if( ! hb_itemSerialTypedRef( pRefList, pBuffer[ 0 ],
+                              ( HB_SIZE ) HB_GET_BE_UINT64( &pBuffer[ 1 ] ) ) )
+                     return HB_FALSE;
                   /* fallthrough */
                case HB_SERIAL_XHB_B:
                   /* we do not support xHarbour codeblock deserialization: HB_RestoreBlock( pItem ) */
@@ -1249,6 +1386,11 @@ static HB_BOOL hb_deserializeTest( const HB_UCHAR ** pBufferPtr, HB_SIZE * pnSiz
    *pnSize -= nSize;
    *pBufferPtr += nSize;
 
+   /* every sub item needs at least one byte */
+   if( nLen > *pnSize )
+      return HB_FALSE;
+
+   pRefList->nDepth++;
    while( nLen )
    {
       nOffset += nSize;
@@ -1258,6 +1400,7 @@ static HB_BOOL hb_deserializeTest( const HB_UCHAR ** pBufferPtr, HB_SIZE * pnSiz
       nSize -= *pnSize;
       --nLen;
    }
+   pRefList->nDepth--;
 
    return HB_TRUE;
 }
@@ -1265,9 +1408,17 @@ static HB_BOOL hb_deserializeTest( const HB_UCHAR ** pBufferPtr, HB_SIZE * pnSiz
 static HB_SIZE hb_deserializeHash( PHB_ITEM pItem,
                                    PHB_CODEPAGE cdpIn, PHB_CODEPAGE cdpOut,
                                    const HB_UCHAR * pBuffer, HB_SIZE nOffset,
-                                   HB_SIZE nLen, PHB_REF_LIST pRefList )
+                                   HB_SIZE nLen, PHB_REF_LIST pRefList,
+                                   HB_SIZE nRefOffset, int iType, HB_SIZE nHashAlias )
 {
    hb_hashNew( pItem );
+
+   if( nRefOffset != HB_SERIAL_DUMMYOFFSET )
+      hb_itemSerialOffsetSet( pRefList, pItem, nRefOffset );
+   if( nHashAlias != HB_SERIAL_DUMMYOFFSET )
+      hb_itemSerialOffsetSet( pRefList, pItem, nHashAlias );
+   if( iType )
+      hb_itemSerialTypedSet( pRefList, pItem, iType );
 
    if( nLen )
    {
@@ -1306,11 +1457,17 @@ static HB_SIZE hb_deserializeHash( PHB_ITEM pItem,
 static HB_SIZE hb_deserializeArray( PHB_ITEM pItem,
                                     PHB_CODEPAGE cdpIn, PHB_CODEPAGE cdpOut,
                                     const HB_UCHAR * pBuffer, HB_SIZE nOffset,
-                                    HB_SIZE nLen, PHB_REF_LIST pRefList )
+                                    HB_SIZE nLen, PHB_REF_LIST pRefList,
+                                    HB_SIZE nRefOffset, int iType )
 {
    HB_SIZE u;
 
    hb_arrayNew( pItem, nLen );
+
+   if( nRefOffset != HB_SERIAL_DUMMYOFFSET )
+      hb_itemSerialOffsetSet( pRefList, pItem, nRefOffset );
+   if( iType )
+      hb_itemSerialTypedSet( pRefList, pItem, iType );
 
    for( u = 1; u <= nLen; u++ )
       nOffset = hb_deserializeItem( hb_arrayGetItemPtr( pItem, u ),
@@ -1324,7 +1481,19 @@ static HB_SIZE hb_deserializeItem( PHB_ITEM pItem,
                                    const HB_UCHAR * pBuffer, HB_SIZE nOffset,
                                    PHB_REF_LIST pRefList )
 {
+   return hb_deserializeItemAlias( pItem, cdpIn, cdpOut, pBuffer, nOffset,
+                                   pRefList, HB_SERIAL_DUMMYOFFSET );
+}
+
+/* Hash attributes precede the hash marker. References written by the
+   serializer can point to the first attribute rather than the marker. */
+static HB_SIZE hb_deserializeItemAlias( PHB_ITEM pItem,
+                                        PHB_CODEPAGE cdpIn, PHB_CODEPAGE cdpOut,
+                                        const HB_UCHAR * pBuffer, HB_SIZE nOffset,
+                                        PHB_REF_LIST pRefList, HB_SIZE nHashAlias )
+{
    HB_SIZE nLen, nPad, nSize;
+   HB_SIZE nRefOffset = HB_SERIAL_DUMMYOFFSET;
    char * szVal;
 
    switch( pBuffer[ nOffset++ ] )
@@ -1497,47 +1666,47 @@ static HB_SIZE hb_deserializeItem( PHB_ITEM pItem,
          break;
 
       case HB_SERIAL_ARRAYREF8:
-         hb_itemSerialOffsetSet( pRefList, pItem, nOffset - 1 );
+         nRefOffset = nOffset - 1;
          /* fallthrough */
       case HB_SERIAL_ARRAY8:
          nLen = pBuffer[ nOffset++ ];
-         nOffset = hb_deserializeArray( pItem, cdpIn, cdpOut, pBuffer, nOffset, nLen, pRefList );
+         nOffset = hb_deserializeArray( pItem, cdpIn, cdpOut, pBuffer, nOffset, nLen, pRefList, nRefOffset, 0 );
          break;
       case HB_SERIAL_ARRAYREF16:
-         hb_itemSerialOffsetSet( pRefList, pItem, nOffset - 1 );
+         nRefOffset = nOffset - 1;
          /* fallthrough */
       case HB_SERIAL_ARRAY16:
          nLen = HB_GET_LE_UINT16( &pBuffer[ nOffset ] );
-         nOffset = hb_deserializeArray( pItem, cdpIn, cdpOut, pBuffer, nOffset + 2, nLen, pRefList );
+         nOffset = hb_deserializeArray( pItem, cdpIn, cdpOut, pBuffer, nOffset + 2, nLen, pRefList, nRefOffset, 0 );
          break;
       case HB_SERIAL_ARRAYREF32:
-         hb_itemSerialOffsetSet( pRefList, pItem, nOffset - 1 );
+         nRefOffset = nOffset - 1;
          /* fallthrough */
       case HB_SERIAL_ARRAY32:
          nLen = HB_GET_LE_UINT32( &pBuffer[ nOffset ] );
-         nOffset = hb_deserializeArray( pItem, cdpIn, cdpOut, pBuffer, nOffset + 4, nLen, pRefList );
+         nOffset = hb_deserializeArray( pItem, cdpIn, cdpOut, pBuffer, nOffset + 4, nLen, pRefList, nRefOffset, 0 );
          break;
 
       case HB_SERIAL_HASHREF8:
-         hb_itemSerialOffsetSet( pRefList, pItem, nOffset - 1 );
+         nRefOffset = nOffset - 1;
          /* fallthrough */
       case HB_SERIAL_HASH8:
          nLen = pBuffer[ nOffset++ ];
-         nOffset = hb_deserializeHash( pItem, cdpIn, cdpOut, pBuffer, nOffset, nLen, pRefList );
+         nOffset = hb_deserializeHash( pItem, cdpIn, cdpOut, pBuffer, nOffset, nLen, pRefList, nRefOffset, 0, nHashAlias );
          break;
       case HB_SERIAL_HASHREF16:
-         hb_itemSerialOffsetSet( pRefList, pItem, nOffset - 1 );
+         nRefOffset = nOffset - 1;
          /* fallthrough */
       case HB_SERIAL_HASH16:
          nLen = HB_GET_LE_UINT16( &pBuffer[ nOffset ] );
-         nOffset = hb_deserializeHash( pItem, cdpIn, cdpOut, pBuffer, nOffset + 2, nLen, pRefList );
+         nOffset = hb_deserializeHash( pItem, cdpIn, cdpOut, pBuffer, nOffset + 2, nLen, pRefList, nRefOffset, 0, nHashAlias );
          break;
       case HB_SERIAL_HASHREF32:
-         hb_itemSerialOffsetSet( pRefList, pItem, nOffset - 1 );
+         nRefOffset = nOffset - 1;
          /* fallthrough */
       case HB_SERIAL_HASH32:
          nLen = HB_GET_LE_UINT32( &pBuffer[ nOffset ] );
-         nOffset = hb_deserializeHash( pItem, cdpIn, cdpOut, pBuffer, nOffset + 4, nLen, pRefList );
+         nOffset = hb_deserializeHash( pItem, cdpIn, cdpOut, pBuffer, nOffset + 4, nLen, pRefList, nRefOffset, 0, nHashAlias );
          break;
 
       case HB_SERIAL_REF:
@@ -1561,8 +1730,10 @@ static HB_SIZE hb_deserializeItem( PHB_ITEM pItem,
       case HB_SERIAL_HASHFLAGS:
       {
          int iHashFlags = HB_GET_LE_UINT16( &pBuffer[ nOffset ] );
-         nOffset = hb_deserializeItem( pItem, cdpIn, cdpOut, pBuffer,
-                                       nOffset + 2, pRefList );
+         if( nHashAlias == HB_SERIAL_DUMMYOFFSET )
+            nHashAlias = nOffset - 1;
+         nOffset = hb_deserializeItemAlias( pItem, cdpIn, cdpOut, pBuffer,
+                                            nOffset + 2, pRefList, nHashAlias );
          hb_hashClearFlags( pItem, HB_HASH_FLAG_MASK );
          if( ( iHashFlags & ( HB_HASH_KEEPORDER | HB_HASH_BINARY ) ) != HB_HASH_BINARY )
             iHashFlags |= HB_HASH_RESORT;
@@ -1573,10 +1744,12 @@ static HB_SIZE hb_deserializeItem( PHB_ITEM pItem,
       case HB_SERIAL_HASHDEFVAL:
       {
          PHB_ITEM pDefVal = hb_itemNew( NULL );
+         if( nHashAlias == HB_SERIAL_DUMMYOFFSET )
+            nHashAlias = nOffset - 1;
          nOffset = hb_deserializeItem( pDefVal, cdpIn, cdpOut, pBuffer,
                                        nOffset, pRefList );
-         nOffset = hb_deserializeItem( pItem, cdpIn, cdpOut, pBuffer,
-                                       nOffset, pRefList );
+         nOffset = hb_deserializeItemAlias( pItem, cdpIn, cdpOut, pBuffer,
+                                            nOffset, pRefList, nHashAlias );
          hb_hashSetDefault( pItem, pDefVal );
          hb_itemRelease( pDefVal );
          break;
@@ -1587,18 +1760,32 @@ static HB_SIZE hb_deserializeItem( PHB_ITEM pItem,
          nOffset += 4;
          nLen = HB_GET_LE_UINT32( &pBuffer[ nOffset ] );
          nOffset += 4;
-         szVal = ( char * ) hb_xgrab( nLen + 1 );
+         /* reject decompression bombs: deflate cannot expand above ~1032:1 */
+         szVal = NULL;
+         if( nLen <= HB_SERIAL_MAXUNZIP && nLen / 1032 <= nSize )
+            szVal = ( char * ) hb_xalloc( nLen + 1 ); /* NULL on failure */
+         if( szVal == NULL )
+         {
+            hb_itemClear( pItem );
+            nOffset += nSize;
+            break;
+         }
          switch( hb_zlibUncompress( szVal, &nLen,
                                     ( const char * ) &pBuffer[ nOffset ], nSize ) )
          {
             case HB_ZLIB_RES_OK:
             {
                HB_REF_LIST refListZ;
+               const HB_UCHAR * pData = ( const HB_UCHAR * ) szVal;
 
                hb_itemSerialRefListInit( &refListZ );
-               pBuffer = ( const HB_UCHAR * ) szVal;
-               if( hb_deserializeTest( &pBuffer, &nLen, 0, &refListZ ) )
+               refListZ.fCompressed = HB_TRUE;
+               refListZ.fUntrusted = pRefList->fUntrusted;
+               if( hb_deserializeTest( &pData, &nLen, 0, &refListZ ) )
+               {
+                  refListZ.fOwnValues = HB_TRUE;
                   hb_deserializeItem( pItem, cdpIn, cdpOut, ( const HB_UCHAR * ) szVal, 0, &refListZ );
+               }
                else
                   hb_itemClear( pItem );
                hb_itemSerialRefListFree( &refListZ );
@@ -1607,9 +1794,9 @@ static HB_SIZE hb_deserializeItem( PHB_ITEM pItem,
             case HB_ZLIB_RES_UNSUPPORTED:
                if( hb_vmRequestQuery() == 0 )
                {
-                  hb_itemPutCLPtr( pItem, szVal, nLen );
+                  /* pass the compressed data, not the uninitialized buffer */
+                  hb_itemPutCL( pItem, ( const char * ) &pBuffer[ nOffset ], nSize );
                   hb_errRT_BASE_Ext1( EG_ARG, 3016, NULL, HB_ERR_FUNCNAME, 0, EF_CANDEFAULT, 1, pItem );
-                  szVal = NULL;
                }
                /* fallthrough */
 
@@ -1617,8 +1804,7 @@ static HB_SIZE hb_deserializeItem( PHB_ITEM pItem,
                hb_itemClear( pItem );
          }
 
-         if( szVal )
-            hb_xfree( szVal );
+         hb_xfree( szVal );
          nOffset += nSize;
          break;
 
@@ -1670,8 +1856,8 @@ static HB_SIZE hb_deserializeItem( PHB_ITEM pItem,
          break;
       case HB_SERIAL_XHB_A:
          nLen = ( HB_SIZE ) HB_GET_BE_UINT64( &pBuffer[ nOffset ] );
-         hb_itemSerialTypedSet( pRefList, pItem, HB_SERIAL_XHB_A );
-         nOffset = hb_deserializeArray( pItem, cdpIn, cdpOut, pBuffer, nOffset + 8, nLen, pRefList );
+         nOffset = hb_deserializeArray( pItem, cdpIn, cdpOut, pBuffer, nOffset + 8, nLen, pRefList,
+                                       HB_SERIAL_DUMMYOFFSET, HB_SERIAL_XHB_A );
          break;
       case HB_SERIAL_XHB_B:
          nOffset = hb_deserializeItem( pItem, cdpIn, cdpOut, pBuffer,
@@ -1684,8 +1870,8 @@ static HB_SIZE hb_deserializeItem( PHB_ITEM pItem,
          break;
       case HB_SERIAL_XHB_H:
          nLen = ( HB_SIZE ) HB_GET_BE_UINT64( &pBuffer[ nOffset ] );
-         hb_itemSerialTypedSet( pRefList, pItem, HB_SERIAL_XHB_H );
-         nOffset = hb_deserializeHash( pItem, cdpIn, cdpOut, pBuffer, nOffset + 8, nLen, pRefList );
+         nOffset = hb_deserializeHash( pItem, cdpIn, cdpOut, pBuffer, nOffset + 8, nLen, pRefList,
+                                       HB_SERIAL_DUMMYOFFSET, HB_SERIAL_XHB_H, HB_SERIAL_DUMMYOFFSET );
          hb_hashSetFlags( pItem, HB_HASH_KEEPORDER | HB_HASH_RESORT );
          break;
       case HB_SERIAL_XHB_O:
@@ -1726,15 +1912,18 @@ static HB_SIZE hb_deserializeItem( PHB_ITEM pItem,
          }
          else
          {
+            PHB_ITEM pSkip = hb_itemNew( NULL );
+
+            hb_itemClear( pItem );
             hb_itemSerialTypedSet( pRefList, pItem, HB_SERIAL_XHB_O );
             while( nLen-- )
             {
-               nOffset = hb_deserializeItem( pItem, cdpIn, cdpOut, pBuffer,
+               nOffset = hb_deserializeItem( pSkip, cdpIn, cdpOut, pBuffer,
                                              nOffset, pRefList );
-               nOffset = hb_deserializeItem( pItem, cdpIn, cdpOut, pBuffer,
+               nOffset = hb_deserializeItem( pSkip, cdpIn, cdpOut, pBuffer,
                                              nOffset, pRefList );
             }
-            hb_itemClear( pItem );
+            hb_itemRelease( pSkip );
          }
          break;
       }
@@ -1794,15 +1983,28 @@ char * hb_itemSerializeCP( PHB_ITEM pItem, int iFlags,
    HB_REF_LIST refList;
    HB_UCHAR * pBuffer;
    HB_SIZE nSize;
+   void ** pPath = ( void ** ) hb_xgrab( HB_SERIAL_MAXDEPTH * sizeof( void * ) );
 
    hb_itemSerialRefListInit( &refList );
+   refList.pPath = pPath;
    nSize = hb_itemSerialSize( pItem, iFlags, cdpIn, cdpOut, &refList, 0 );
    pBuffer = ( HB_UCHAR * ) hb_xgrab( nSize + 1 );
    hb_itemSerialUnusedFree( &refList );
-   hb_serializeItem( pItem, iFlags, cdpIn, cdpOut, pBuffer, 0, &refList );
+   refList.nDepth = 0;
+   nSize = hb_serializeItem( pItem, iFlags, cdpIn, cdpOut, pBuffer, 0, &refList );
    hb_itemSerialRefListFree( &refList );
+   hb_xfree( pPath );
 
-   if( ( iFlags & HB_SERIALIZE_COMPRESS ) != 0 && nSize > 20 )
+   if( refList.fTooDeep )
+   {
+      /* never return silently truncated data */
+      pBuffer[ 0 ] = HB_SERIAL_NIL;
+      nSize = 1;
+      hb_errRT_BASE( EG_BOUND, 3012, "Serialization nesting too deep", HB_ERR_FUNCNAME, 0 );
+   }
+
+   if( ( iFlags & HB_SERIALIZE_COMPRESS ) != 0 && nSize > 20 &&
+       nSize <= HB_SERIAL_MAXUNZIP )
    {
       HB_SIZE nDest = hb_zlibCompressBound( nSize );
       if( nDest > 0 )
@@ -1837,22 +2039,51 @@ char * hb_itemSerialize( PHB_ITEM pItem, int iFlags, HB_SIZE *pnSize )
    return hb_itemSerializeCP( pItem, iFlags, NULL, NULL, pnSize );
 }
 
-PHB_ITEM hb_itemDeserializeCP( const char ** pBufferPtr, HB_SIZE * pnSize,
-                               PHB_CODEPAGE cdpIn, PHB_CODEPAGE cdpOut )
+static PHB_ITEM hb_itemDeserializeCPPolicy( const char ** pBufferPtr, HB_SIZE * pnSize,
+                               PHB_CODEPAGE cdpIn, PHB_CODEPAGE cdpOut, HB_BOOL fUntrusted )
 {
-   const HB_UCHAR * pBuffer = ( const HB_UCHAR * ) *pBufferPtr;
+   const HB_UCHAR * pBuffer;
+   HB_SIZE nRemaining;
    PHB_ITEM pItem = NULL;
    HB_REF_LIST refList;
 
+   /* There is no safe way to validate a buffer without its length. */
+   if( ! pBufferPtr || ! *pBufferPtr || ! pnSize || *pnSize == 0 )
+      return NULL;
+
+   pBuffer = ( const HB_UCHAR * ) *pBufferPtr;
+   nRemaining = *pnSize;
    hb_itemSerialRefListInit( &refList );
-   if( ! pnSize || hb_deserializeTest( ( const HB_UCHAR ** ) pBufferPtr, pnSize, 0, &refList ) )
+   refList.fUntrusted = fUntrusted;
    {
-      pItem = hb_itemNew( NULL );
-      hb_deserializeItem( pItem, cdpIn, cdpOut, pBuffer, 0, &refList );
+      const HB_UCHAR * pNext = pBuffer;
+      if( hb_deserializeTest( &pNext, &nRemaining, 0, &refList ) )
+      {
+         pItem = hb_itemNew( NULL );
+         refList.fOwnValues = HB_TRUE;
+         hb_deserializeItem( pItem, cdpIn, cdpOut, pBuffer, 0, &refList );
+         *pBufferPtr = ( const char * ) pNext;
+         *pnSize = nRemaining;
+      }
    }
    hb_itemSerialRefListFree( &refList );
 
    return pItem;
+}
+
+/* Standard API preserves object and symbol restoration for trusted data. */
+PHB_ITEM hb_itemDeserializeCP( const char ** pBufferPtr, HB_SIZE * pnSize,
+                               PHB_CODEPAGE cdpIn, PHB_CODEPAGE cdpOut )
+{
+   return hb_itemDeserializeCPPolicy( pBufferPtr, pnSize, cdpIn, cdpOut, HB_FALSE );
+}
+
+/* Optional C API for untrusted input. The caller must supply the buffer size.
+   Declare this function in the Harbour API header when integrating. */
+HB_EXPORT PHB_ITEM hb_itemDeserializeCPUntrusted( const char ** pBufferPtr, HB_SIZE * pnSize,
+                                                   PHB_CODEPAGE cdpIn, PHB_CODEPAGE cdpOut )
+{
+   return hb_itemDeserializeCPPolicy( pBufferPtr, pnSize, cdpIn, cdpOut, HB_TRUE );
 }
 
 PHB_ITEM hb_itemDeserialize( const char ** pBufferPtr, HB_SIZE * pnSize )
@@ -1904,7 +2135,9 @@ HB_FUNC( HB_DESERIALIZE )
       cdpIn = pszCdpIn ? hb_cdpFindExt( pszCdpIn ) : hb_vmCDP();
       cdpOut = pszCdpOut ? hb_cdpFindExt( pszCdpOut ) : hb_vmCDP();
 
-      pItem = hb_itemDeserializeCP( &pBuffer, &nSize, cdpIn, cdpOut );
+      /* Fourth argument .T. rejects class and symbol restoration. */
+      pItem = hb_itemDeserializeCPPolicy( &pBuffer, &nSize, cdpIn, cdpOut,
+                                            hb_parl( 4 ) );
       if( pItem )
       {
          hb_itemReturn( pItem );

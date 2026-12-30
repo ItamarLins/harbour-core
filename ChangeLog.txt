@@ -7,6 +7,15 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-29 23:14 UTC-0300 Itamar Lins
+  * src/rtl/itemseri.c
+  * include/hbapiitm.h
+    ! Validate serialized input sizes and preserve shared hashes with defaults
+      and flags when restoring references.
+    + Add optional untrusted deserialization for C and Harbour callers.
+      Reject objects and symbols in this mode while preserving standard
+      object and symbol restoration for trusted data.
+
 2026-12-28 00:28 UTC+0100 Aleksander Czajczynski (hb fki.pl)
   * package/winuni/RELNOTES.txt
   * package/RELEASE-3.2.0.txt
